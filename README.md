@@ -1,4 +1,4 @@
-# ♟️ SRZEngine
+#  SRZEngine
 
 **SRZEngine** is a chess engine built from scratch, focused on efficient move generation, game-tree search, and positional evaluation.
 
@@ -8,26 +8,26 @@ SRZEngine also implements several standard chess-engine techniques, including **
 
 ---
 
-## ✨ Features
+## Features
 
-* 🔎 **Negamax** search
-* ✂️ **Alpha-Beta pruning**
-* 🗂️ **Transposition Table (TT)**
-* #️⃣ **Zobrist Hashing**
-* 🎯 **Move Ordering**
-* 💥 **Killer Moves**
-* 🪄 **Magic Bitboards** for sliding piece move generation
-* 📊 **PeSTO Piece-Square Tables**
-* ♟️ **Material Balance** evaluation
-* ⚔️ Separate **Middlegame / Endgame** evaluation
-* 🧪 **Perft testing**
-* ♜ **UCI protocol** support
-* ⚡ Bitboard-based board representation
-* ♚ Tested in games against **Stockfish**
+*  **Negamax** search
+*  **Alpha-Beta pruning**
+*  **Transposition Table (TT)**
+*  **Zobrist Hashing**
+*  **Move Ordering**
+*  **Killer Moves**
+*  **Magic Bitboards** for sliding piece move generation
+*  **PeSTO Piece-Square Tables**
+*  **Material Balance** evaluation
+*  Separate **Middlegame / Endgame** evaluation
+*  **Perft testing**
+*  **UCI protocol** support
+*  Bitboard-based board representation
+*  Tested in games against **Stockfish**
 
 ---
 
-## 🧠 Search
+##  Search
 
 SRZEngine uses **Negamax** as its main search algorithm.
 
@@ -61,7 +61,7 @@ The search is enhanced with **Alpha-Beta pruning**, significantly reducing the n
 
 ---
 
-## ⚡ Search Optimizations
+##  Search Optimizations
 
 ### Transposition Table
 
@@ -96,7 +96,7 @@ Moves that previously caused a beta cutoff at the same search depth are prioriti
 
 ---
 
-## 🪄 Move Generation
+##  Move Generation
 
 SRZEngine uses a **bitboard-based board representation**.
 
@@ -124,7 +124,7 @@ This provides fast sliding-piece move generation and is particularly useful for 
 
 ---
 
-## 📊 Evaluation
+##  Evaluation
 
 The evaluation function combines material and positional information.
 
@@ -172,7 +172,7 @@ Separate middlegame and endgame values allow the evaluation function to adapt as
 
 ---
 
-## 🧪 Perft Testing
+##  Perft Testing
 
 Move generation has been tested using **Perft**.
 
@@ -223,7 +223,7 @@ This makes SRZEngine usable outside of a custom testing environment and allows i
 
 ---
 
-## ♚ Testing Against Stockfish
+##  Testing Against Stockfish
 
 SRZEngine has also been tested in games against **Stockfish**.
 
@@ -235,7 +235,7 @@ These games are primarily used as practical tests of the engine's search, evalua
 
 ---
 
-## 🏗️ Engine Architecture
+##  Engine Architecture
 
 At a high level, the engine can be represented as:
 
@@ -280,7 +280,7 @@ At a high level, the engine can be represented as:
 
 ---
 
-## 📋 Technical Overview
+##  Technical Overview
 
 | Component               | Implementation       |
 | ----------------------- | -------------------- |
@@ -301,7 +301,7 @@ At a high level, the engine can be represented as:
 
 ---
 
-## 🚧 Future Development
+##  Future Development
 
 Possible areas for further development include:
 
@@ -319,7 +319,7 @@ Possible areas for further development include:
 
 ---
 
-## 🎯 Project Goals
+##  Project Goals
 
 SRZEngine is primarily a project focused on implementing and understanding the core techniques behind modern chess engines.
 
@@ -335,12 +335,12 @@ The project focuses on:
 
 ---
 
-## 📜 License
+##  License
 
 This project is currently **[unlicensed / specify license]**.
 
 ---
 
-## 👤 Author
+##  Author
 
 **SRZEngine** — a chess engine developed from scratch.
