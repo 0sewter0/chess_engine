@@ -202,7 +202,7 @@ Perft testing is used to validate the correctness of legal move generation and h
 
 ---
 
-## ♜ UCI Protocol
+##  UCI Protocol
 
 SRZEngine supports the **Universal Chess Interface (UCI)** protocol.
 
@@ -337,10 +337,11 @@ The project focuses on:
 
 ##  License
 
-This project is currently **[unlicensed / specify license]**.
+This project is currently **[unlicensed]**.
 
 ---
 
 ##  Author
+**Sewter**
 
 **SRZEngine** — a chess engine developed from scratch.
