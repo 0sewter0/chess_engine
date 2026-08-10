@@ -8,6 +8,7 @@
 #define INF 10000000
 #define NO_HASH_ENTRY 100000
 #define MATE_BOUND 1000000
+#define MAX_PLY 64
 
 static const int mvv_lva[6][6] = {
     {15, 25, 35, 45, 55, 0},
@@ -18,6 +19,18 @@ static const int mvv_lva[6][6] = {
     { 0,  0,  0,  0,  0, 0}
 };
 
+uint32_t killer_moves[2][MAX_PLY];
+
+void clear_km() {
+    memset(killer_moves, 0, sizeof(killer_moves));
+    return;
+}
+
+void check_time(SearchInfo *info) {
+    if(!info->use_time) return;
+    double elapsed = (double)(clock() - info->start_time) / CLOCKS_PER_SEC;
+    if(elapsed > info->time_limit) info->stopped = 1;
+}
 
 int evaluate_position(Board *board) {
     int eval = evaluation(board);
@@ -48,13 +61,13 @@ int is_repetition(Board *board) {
     return 0;
 }
 
-void order_moves(Board *board, moves *move_list, uint32_t tt_move) {
+void order_moves(Board *board, moves *move_list, uint32_t tt_move, int ply) {
     for(int i = 1; i < move_list->count; i++) {
         uint32_t current = move_list->moves[i];
         int j = i;
         while(j > 0) {
             uint32_t prev = move_list->moves[j - 1];
-            if(score_move(board, prev, tt_move) >= score_move(board, current, tt_move)) {
+            if(score_move(board, prev, tt_move, ply) >= score_move(board, current, tt_move, ply)) {
                 break;
             }
             move_list->moves[j] = prev;
@@ -64,10 +77,18 @@ void order_moves(Board *board, moves *move_list, uint32_t tt_move) {
     }
 }
 
-int score_move(Board *board, uint32_t move, uint32_t tt_move) {
+int score_move(Board *board, uint32_t move, uint32_t tt_move, int ply) {
     if(move == tt_move && tt_move != 0) {
         return 1000000;
     }
+
+    if(get_move_capture(move)) {
+        return 20000 + mvv_lva[get_move_piece(move)][get_move_target(move)];
+    }
+
+    if(move == killer_moves[0][ply]) return 9000;
+    if(move == killer_moves[1][ply]) return 8000;
+
 
     if(get_move_capture(move)) {
         int attacker = get_move_piece(move);
@@ -91,7 +112,11 @@ int score_move(Board *board, uint32_t move, uint32_t tt_move) {
     return 0;
 }
 
-int qsearch(Board *board, int alpha, int beta) {
+int qsearch(Board *board, int alpha, int beta, SearchInfo *info, int ply) {
+    info->nodes++;
+    if((info->nodes & 2047) == 0) check_time(info);
+    if(info->stopped) return 0;
+
     int stand_pat = evaluate_position(board);
     if(stand_pat >= beta) {
         return stand_pat;
@@ -102,7 +127,7 @@ int qsearch(Board *board, int alpha, int beta) {
 
     moves move_list;
     generate_moves(board, &move_list);
-    order_moves(board, &move_list, 0);
+    order_moves(board, &move_list, 0, ply);
 
     for(int i = 0; i < move_list.count; i++) {
         if(!get_move_capture(move_list.moves[i])) {
@@ -117,7 +142,7 @@ int qsearch(Board *board, int alpha, int beta) {
             continue;
         }
 
-        int score = -qsearch(board, -beta, -alpha);
+        int score = -qsearch(board, -beta, -alpha, info, ply);
         unmake_move(board, move_list.moves[i], &undo);
 
         if(score > alpha) {
@@ -131,19 +156,23 @@ int qsearch(Board *board, int alpha, int beta) {
     return alpha;
 }
 
-int alpha_beta(Board *board, int depth, int alpha, int beta, int ply) {
+int alpha_beta(Board *board, int depth, int alpha, int beta, int ply, SearchInfo *info) {
     if(ply > 0 && is_repetition(board)) {
         return 0;
     }
+    info->nodes++;
+    if((info->nodes & 2047) == 0) check_time(info);
+    if(info->stopped) return 0;
+
     uint32_t tt_move = 0;
 
-    int tt_score = read_tt(board, depth, alpha, beta, &tt_move);
+    int tt_score = read_tt(board, depth, alpha, beta, &tt_move, ply);
 
     if(tt_score != -INF - 1) {
         return tt_score;
     }
 
-    if(depth == 0) return qsearch(board, alpha, beta);
+    if(depth == 0) return qsearch(board, alpha, beta, info, ply);
 
     moves move_list;
     generate_moves(board, &move_list);
@@ -153,7 +182,7 @@ int alpha_beta(Board *board, int depth, int alpha, int beta, int ply) {
         return terminal;
     }
 
-    order_moves(board, &move_list, tt_move);
+    order_moves(board, &move_list, tt_move, ply);
 
     int hash_flag = HASH_ALPHA;
     uint32_t best_move = 0;
@@ -167,12 +196,19 @@ int alpha_beta(Board *board, int depth, int alpha, int beta, int ply) {
         if(!make_move(board, move_list.moves[i], &undo)) continue;
 
         legal_moves++;
+        int in_check = is_in_check(board);
+        int extension = (in_check && ply < MAX_PLY - 1) ? 1 : 0;
 
-        int score = -alpha_beta(board, depth - 1, -beta, -alpha, ply + 1);
+        int score = -alpha_beta(board, depth - 1 + extension, -beta, -alpha, ply + 1, info);
         unmake_move(board, move_list.moves[i], &undo);
+        if(info->stopped) return 0;
 
         if(score >= beta) {
-            write_tt(board, depth, score, HASH_BETA, move_list.moves[i]);
+            if(!get_move_capture(move_list.moves[i])) {
+                killer_moves[1][ply] = killer_moves[0][ply];
+                killer_moves[0][ply] = move_list.moves[i];
+            }
+            write_tt(board, depth, score, HASH_BETA, move_list.moves[i], ply);
             return beta;
         }
 
@@ -184,54 +220,48 @@ int alpha_beta(Board *board, int depth, int alpha, int beta, int ply) {
     }
 
     if(legal_moves == 0) {
-        return evaluate_mate(depth);
+        if(is_in_check(board)) {
+            return evaluate_mate(ply);
+        }
+        return 0;
     }
-
-    write_tt(board, depth, alpha, hash_flag, best_move);
+    write_tt(board, depth, alpha, hash_flag, best_move, ply);
 
     return alpha;
 }
 
-uint32_t search_position(Board *board, int depth) {
-    clock_t start = clock();
-
-    moves move_list;
-    generate_moves(board, &move_list);
-
-    uint32_t tt_move = 0;
-    read_tt(board, depth, -INF, INF, &tt_move);
-
-    order_moves(board, &move_list, tt_move);
-
+uint32_t search_position(Board *board, SearchInfo *info) {
     uint32_t best_move = 0;
-    int best_score = -INF;
-    int alpha = -INF;
-    int beta = INF;
 
-    for(int i = 0; i < move_list.count; i++) {
-        Undo undo;
-        undo.castle = board->castle;
-        undo.enpassant = board->enpassant;
+    for(int depth = 1; depth <= info->max_depth; depth++) {
+        moves move_list;
+        generate_moves(board, &move_list);
+        order_moves(board, &move_list, 0, 1);
 
-        if(!make_move(board, move_list.moves[i], &undo)) {
-            continue;
+        int alpha = -INF, beta = INF;
+        uint32_t iter_best = 0;
+        int iter_score = -INF;
+
+        for(int i = 0; i < move_list.count; i++) {
+            Undo undo;
+            undo.castle = board->castle;
+            undo.enpassant = board->enpassant;
+            if(!make_move(board, move_list.moves[i], &undo)) continue;
+
+            int score =  -alpha_beta(board, depth - 1, -beta, -alpha, 1, info);
+            unmake_move(board, move_list.moves[i], &undo);
+
+            if(info->stopped) break;
+
+            if(score > iter_score) {
+                iter_score = score;
+                iter_best = move_list.moves[i];
+            }
+            if(score > alpha) alpha = score;
         }
-
-        int score = -alpha_beta(board, depth - 1, -beta, -alpha, 1);
-        unmake_move(board, move_list.moves[i], &undo);
-
-        if(score > best_score) {
-            best_score = score;
-            best_move = move_list.moves[i];
-        }
-        if(score > alpha) {
-            alpha = score;
-        }
+        if(info->stopped) break;
+        best_move = iter_best;
+        printf("info depth %d score cp %d nodes %ld\n", depth, iter_score, info->nodes);
     }
-    clock_t end = clock();
-
-    printf("Time spent: %.5f\n", (double)(end - start) / CLOCKS_PER_SEC);
-    print_move(best_move);
-
     return best_move;
 }

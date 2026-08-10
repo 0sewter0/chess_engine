@@ -2,6 +2,7 @@
 #include "search.h"
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <stdlib.h>
 #include "move_generator.h"
 
@@ -35,15 +36,36 @@ void parse_position(Board *board, char *command) {
 }
 
 void parse_go(Board *board, char *command) {
-    int depth = 6;
+    SearchInfo info = {0};
+    info.start_time = clock();
+    info.max_depth = 64;
 
-    char *depth_ptr = strstr(command, "depth");\
-    if(depth_ptr != NULL) {
-        depth = atoi(depth_ptr + 6);
+    int wtime=0, btime=0, winc=0, binc=0, movestogo=0, movetime=-1;
+    char *ptr;
+    if((ptr = strstr(command, "wtime"))) wtime = atoi(ptr + 6);
+    if((ptr = strstr(command, "btime"))) btime = atoi(ptr + 6);
+    if((ptr = strstr(command, "winc"))) winc = atoi(ptr + 5);
+    if((ptr = strstr(command, "binc"))) binc = atoi(ptr + 5);
+    if((ptr = strstr(command, "movestogo"))) movestogo = atoi(ptr + 10);
+    if((ptr = strstr(command, "movetime"))) movetime = atoi(ptr + 9);
+    if((ptr = strstr(command, "depth"))) {
+        info.max_depth = atoi(ptr + 6);
+        info.use_time = 0;
+    } else if(movetime > 0) {
+        info.use_time = 1;
+        info.time_limit = movetime / 1000.0;
+    } else if(wtime > 0 || btime > 0) {
+        info.use_time = 1;
+        int my_time = (board->side == WHITE) ? wtime : btime;
+        int my_inc = (board->side == WHITE) ? winc : binc;
+        int mtg = movestogo > 0 ? movestogo : 30;
+        info.time_limit = (my_time / (double)mtg + my_inc) / 1000.0 - 0.05;
+        if(info.time_limit < 0.01) info.time_limit = 0.01;
     }
+    fprintf(stderr, "DEBUG wtime=%d btime=%d movestogo=%d time_limit=%.3f\n", wtime, btime, movestogo, info.time_limit);
+    fflush(stderr);
 
-    uint32_t best_move = search_position(board, depth);
-
+    uint32_t best_move = search_position(board, &info);
     printf("bestmove ");
     print_move(best_move);
     printf("\n");
@@ -73,6 +95,7 @@ void uci_loop() {
         else if(strncmp(line, "ucinewgame", 10) == 0) {
             init_board(&board);
             clear_tt();
+            clear_km();
         }
         else if(strncmp(line, "position", 8) == 0) {
             parse_position(&board, line);

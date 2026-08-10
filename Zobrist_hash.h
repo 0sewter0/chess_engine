@@ -23,17 +23,29 @@ static inline void clear_tt() {
     memset(TT, 0, sizeof(TT));
 }
 
-static inline void write_tt(Board *board, int depth, int score, int flag, uint32_t best_move) {
+static inline int score_to_tt(int score, int ply) {
+    if(score >= 1000000 - 1000) return score + ply;
+    if(score <= -1000000 + 1000) return score - ply;
+    return score;
+}
+
+static inline int score_from_tt(int score, int ply) {
+    if(score >= 1000000 - 1000) return score - ply;
+    if(score <= -1000000 + 1000) return score + ply;
+    return score;
+}
+
+static inline void write_tt(Board *board, int depth, int score, int flag, uint32_t best_move, int ply) {
     int index = (int)(board->hash_key & (TT_SIZE - 1));
 
     TT[index].hash_key = board->hash_key;
     TT[index].depth = depth;
     TT[index].flag = flag;
-    TT[index].score = score;
+    TT[index].score = score_to_tt(score, ply);
     TT[index].move = best_move;
 }
 
-static inline int read_tt(Board *board, int depth, int alpha, int beta, uint32_t *tt_move) {
+static inline int read_tt(Board *board, int depth, int alpha, int beta, uint32_t *tt_move, int ply) {
     if(board->hash_key == 0) {
         return -10000000 - 1;
     }
@@ -54,15 +66,15 @@ static inline int read_tt(Board *board, int depth, int alpha, int beta, uint32_t
     }
 
     if(entry->flag == HASH_EXACT) {
-        return entry->score;
+        return score_from_tt(entry->score, ply);
     }
 
-    if(entry->flag == HASH_ALPHA && entry->score >= beta) {
-        return entry->score;
+    if(entry->flag == HASH_BETA && entry->score >= beta) {
+        return score_from_tt(entry->score, ply);
     }
 
-    if(entry->flag == HASH_BETA && entry->score <= alpha) {
-        return entry->score;
+    if(entry->flag == HASH_ALPHA && entry->score <= alpha) {
+        return score_from_tt(entry->score, ply);
     }
 
     return -10000000 - 1;

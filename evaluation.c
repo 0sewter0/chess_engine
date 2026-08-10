@@ -5,6 +5,9 @@ typedef struct {
     int eg;
 } Score;
 
+const uint64_t file_masks[8] = {
+    0x0101010101010101ULL, 0x0101010101010101ULL << 1, 0x0101010101010101ULL << 2, 0x0101010101010101ULL << 3, 0x0101010101010101ULL << 4, 0x0101010101010101ULL << 5, 0x0101010101010101ULL << 6, 0x0101010101010101ULL << 7
+};
 
 const Score pesto_table[6][64] = {
 
@@ -58,20 +61,20 @@ const Score pesto_table[6][64] = {
         { -7,-18}, { -5,-11}, { -2,  3}, { -1, 14}, { -1, 14}, { -2,  3}, { -5,-11}, { -7,-18},
         { -5,-11}, { -4,  1}, {  3, 20}, {  4, 35}, {  4, 35}, {  3, 20}, { -4,  1}, { -5,-11},
         { -3, -7}, {  0,  6}, {  8, 24}, { 10, 39}, { 10, 39}, {  8, 24}, {  0,  6}, { -3, -7},
-        { -3,-12}, {  6,  4}, { 12, 19}, { 14, 29}, { 14, 29}, { 12, 19}, {  6,  4}, { -3,-12},
+        { -3,-12}, {  6,  4}, { 12, 19}, { 10, 29}, { 10, 29}, { 12, 19}, {  6,  4}, { -3,-12},
         { -5,-19}, {  7, -2}, {  0, 11}, {  8, 17}, {  8, 17}, {  0, 11}, {  7, -2}, { -5,-19},
         {-12,-35}, { -4,-22}, { -4,-13}, {  7, -4}, {  7, -4}, { -4,-13}, { -4,-22}, {-12,-35}
     },
 
     {
-        {  3,-34}, { 26, -5}, { 12,  5}, { -7, 10}, { -7, 10}, { 12,  5}, { 26, -5}, {  3,-34},
-        {-26,  5}, { -1, 25}, { -2, 34}, { -9, 36}, { -9, 36}, { -2, 34}, { -1, 25}, {-26,  5},
+        {  15,-34}, { 26, -5}, { 12,  5}, { -7, 10}, { -7, 10}, { 12,  5}, { 26, -5}, {  15,-34},
+        {-26,  5}, { -4, 25}, { -5, 34}, { -9, 36}, { -9, 36}, { -5, 34}, { -4, 25}, {-26,  5},
         {-41, -5}, {-19, 13}, {-16, 21}, {-23, 24}, {-23, 24}, {-16, 21}, {-19, 13}, {-41, -5},
         {-47,-16}, {-23, -1}, {-21,  7}, {-27,  9}, {-27,  9}, {-21,  7}, {-23, -1}, {-47,-16},
         {-40,-25}, {-15,-10}, {-12, -4}, {-17, -3}, {-17, -3}, {-12, -4}, {-15,-10}, {-40,-25},
         {-36,-36}, { -7,-18}, { -1,-13}, { -8,-13}, { -8,-13}, { -1,-13}, { -7,-18}, {-36,-36},
         {-42,-51}, {-14,-29}, {-10,-24}, {-18,-24}, {-18,-24}, {-10,-24}, {-14,-29}, {-42,-51},
-        {-46,-73}, {-18,-45}, {-15,-38}, {-22,-37}, {-22,-37}, {-15,-38}, {-18,-45}, {-46,-73}
+        {-40,-73}, {-15,-45}, {-10,-38}, {-22,-37}, {-22,-37}, {-15,-38}, {-35,-45}, {-40,-73}
     }
 };
 
@@ -84,11 +87,45 @@ static const int game_phase_score[12] = {
 const int mg_value[6] = {100, 320, 330, 500, 900, 20000};
 const int eg_value[6] = {170, 300, 330, 500, 950, 20000};
 
-static int evaluate_center_control(const Board *board) {
+int count_doubled_pawns(const Board *board) {
+    int penalty = 0;
+    Bitboard pawns = board->bitboards[(board->side == WHITE) ? P : p];
+
+    for(int col = 0; col < 8; col++) {
+        Bitboard file_mask = 0x0101010101010101ULL << col;
+        int pawns_on_file = __builtin_popcountll(pawns & file_mask);
+
+        if(pawns_on_file > 1) {
+            penalty -= (pawns_on_file - 1) * 15;
+        }
+    }
+    return penalty;
+}
+
+int count_isolated_pawns(const Board *board) {
+    int penalty = 0;
+    Bitboard pawns = board->bitboards[(board->side == WHITE) ? P : p];
+
+    for(int col = 0; col < 8; col++) {
+        Bitboard file_mask = 0x0101010101010101ULL << col; // FILE_A = 0x0101010101010101ULL
+        if(pawns & file_mask) {
+            Bitboard adjacent_files = 0ULL;
+            if(col > 0) adjacent_files |= (0x0101010101010101ULL << (col - 1));
+            if(col < 7) adjacent_files |= (0x0101010101010101ULL << (col + 1));
+
+            if(!(pawns & adjacent_files)) {
+                penalty -= 15;
+            }
+        }
+    }
+    return penalty;
+}
+
+int evaluate_center_control(const Board *board) {
     int eval = 0;
 
-    if(GET_BIT(board->bitboards[P], d4)) eval += 30;
-    if(GET_BIT(board->bitboards[P], e4)) eval += 30;
+    if(GET_BIT(board->bitboards[P], d4)) eval += 20;
+    if(GET_BIT(board->bitboards[P], e4)) eval += 20;
     if(GET_BIT(board->bitboards[P], c4)) eval += 16;
     if(GET_BIT(board->bitboards[P], f4)) eval += 16;
     if(GET_BIT(board->bitboards[p], d5)) eval -= 24;
@@ -106,6 +143,54 @@ static int evaluate_center_control(const Board *board) {
     if(GET_BIT(board->bitboards[p], f6)) eval -= 6;
 
     return eval;
+}
+
+int evaluate_king_safety(const Board *board) {
+    int penalty = 0;
+
+    int wk_sq = __builtin_ctzll(board->bitboards[K]);
+    int wk_file = wk_sq % 8;
+    int wk_rank = wk_sq / 8;
+
+    if(wk_rank <= 1) {
+        for(int f = wk_file - 1; f <= wk_file; f++) {
+            if(f < 0 || f > 7) continue;
+            Bitboard file_mask = file_masks[f];
+            Bitboard shield = board->bitboards[P] & file_mask;
+
+            if(!shield) {
+                penalty -= 25;
+            } else {
+                int nearest_pawn_rank = __builtin_ctzll(shield) / 8;
+                if(nearest_pawn_rank > wk_rank + 2) {
+                    penalty -= 12;
+                }
+            }
+        }
+    }
+
+    int bk_sq = __builtin_ctzll(board->bitboards[k]);
+    int bk_file = bk_sq & 8;
+    int bk_rank = bk_sq / 8;
+
+    if(bk_rank >= 6) {
+        for(int f = bk_file - 1; f <= bk_file; f++) {
+            if(f < 0 || f > 7) continue;
+            Bitboard file_mask = file_masks[f];
+            Bitboard shield = board->bitboards[p] & file_mask;
+
+            if(!shield) {
+                penalty += 25;
+            } else {
+                int nearest_pawn_rank = __builtin_ctzll(shield);
+                nearest_pawn_rank /= 8;
+                if(nearest_pawn_rank < bk_rank - 2) {
+                    penalty += 12;
+                }
+            }
+        }
+    }
+    return penalty;
 }
 
 int evaluation(const Board *board) {
@@ -143,10 +228,14 @@ int evaluation(const Board *board) {
 
     if(game_phase > 24) game_phase = 24;
 
+    mg_score += evaluate_king_safety(board);
+
     int mg_weight = game_phase;
     int eg_weight = 24 - game_phase;
     int eval = (mg_score * mg_weight + eg_score * eg_weight) / 24;
     eval += evaluate_center_control(board);
+    eval += count_doubled_pawns(board);
+    eval += count_isolated_pawns(board);
 
     return eval;
 }
