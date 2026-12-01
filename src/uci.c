@@ -53,16 +53,27 @@ void parse_go(Board *board, char *command) {
         info.use_time = 0;
     } else if(movetime > 0) {
         info.use_time = 1;
-        info.time_limit = movetime / 1000.0;
+        info.hard_limit = (movetime - 30) / 1000.0;
+        if(info.hard_limit < 0.01) info.hard_limit = 0.01;
+        info.soft_limit = info.hard_limit;
     } else if(wtime > 0 || btime > 0) {
         info.use_time = 1;
         int my_time = (board->side == WHITE) ? wtime : btime;
         int my_inc = (board->side == WHITE) ? winc : binc;
         int mtg = movestogo > 0 ? movestogo : 30;
-        info.time_limit = (my_time / (double)mtg + my_inc) / 1000.0 - 0.05;
-        if(info.time_limit < 0.01) info.time_limit = 0.01;
+        
+        double base_time = (my_time / (double)mtg + my_inc * 0.75) / 1000.0;
+
+        double max_safe = (my_time - 50) / 1000.0;
+        if(max_safe < 0.01) max_safe = 0.01;
+
+        info.hard_limit = base_time * 1.5;
+        if(info.hard_limit > max_safe * 0.8) info.hard_limit = max_safe * 0.8;
+
+        info.soft_limit = base_time * 0.6;
+        if(info.soft_limit > info.hard_limit) info.soft_limit = info.hard_limit;
     }
-    fprintf(stderr, "DEBUG wtime=%d btime=%d movestogo=%d time_limit=%.3f\n", wtime, btime, movestogo, info.time_limit);
+    fprintf(stderr, "DEBUG wtime=%d btime=%d movestogo=%d time_limit=%.3f\n", wtime, btime, movestogo, info.hard_limit);
     fflush(stderr);
 
     uint32_t best_move = search_position(board, &info);
@@ -79,7 +90,7 @@ void uci_loop() {
     Board board;
     init_board(&board);
     
-    char line[4096];
+    char line[65556];
 
     while(1) {
         if(!fgets(line, sizeof(line), stdin)) break;

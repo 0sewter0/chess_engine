@@ -87,62 +87,32 @@ static const int game_phase_score[12] = {
 const int mg_value[6] = {100, 320, 330, 500, 900, 20000};
 const int eg_value[6] = {170, 300, 330, 500, 950, 20000};
 
-int count_doubled_pawns(const Board *board) {
-    int penalty = 0;
-    Bitboard pawns = board->bitboards[(board->side == WHITE) ? P : p];
+int evaluate_pawns(const Board *board) {
+    int score = 0;
+    Bitboard wp = board->bitboards[P];
+    Bitboard bp = board->bitboards[p];
 
     for(int col = 0; col < 8; col++) {
-        Bitboard file_mask = 0x0101010101010101ULL << col;
-        int pawns_on_file = __builtin_popcountll(pawns & file_mask);
+        Bitboard file_mask = file_masks[col];
+        Bitboard adj_mask = 0ULL;
+        if(col > 0) adj_mask |= (0x0101010101010101ULL << (col - 1));
+        if(col < 7) adj_mask |= (0x0101010101010101ULL << (col + 1));
 
-        if(pawns_on_file > 1) {
-            penalty -= (pawns_on_file - 1) * 15;
+        Bitboard w_file = wp & file_mask;
+        if(w_file) {
+            int count = __builtin_popcountll(w_file);
+            if(count > 1) score -= (count - 1) * 15;
+            if(!(wp & adj_mask)) score -= 15 * count;
+        }
+
+        Bitboard b_file = bp & file_mask;
+        if(b_file) {
+            int count = __builtin_popcountll(b_file);
+            if(count > 1) score += (count - 1) * 15;
+            if(!(bp & adj_mask)) score += 15 * count;
         }
     }
-    return penalty;
-}
-
-int count_isolated_pawns(const Board *board) {
-    int penalty = 0;
-    Bitboard pawns = board->bitboards[(board->side == WHITE) ? P : p];
-
-    for(int col = 0; col < 8; col++) {
-        Bitboard file_mask = 0x0101010101010101ULL << col; // FILE_A = 0x0101010101010101ULL
-        if(pawns & file_mask) {
-            Bitboard adjacent_files = 0ULL;
-            if(col > 0) adjacent_files |= (0x0101010101010101ULL << (col - 1));
-            if(col < 7) adjacent_files |= (0x0101010101010101ULL << (col + 1));
-
-            if(!(pawns & adjacent_files)) {
-                penalty -= 15;
-            }
-        }
-    }
-    return penalty;
-}
-
-int evaluate_center_control(const Board *board) {
-    int eval = 0;
-
-    if(GET_BIT(board->bitboards[P], d4)) eval += 20;
-    if(GET_BIT(board->bitboards[P], e4)) eval += 20;
-    if(GET_BIT(board->bitboards[P], c4)) eval += 16;
-    if(GET_BIT(board->bitboards[P], f4)) eval += 16;
-    if(GET_BIT(board->bitboards[p], d5)) eval -= 24;
-    if(GET_BIT(board->bitboards[p], e5)) eval -= 24;
-    if(GET_BIT(board->bitboards[p], c5)) eval -= 16;
-    if(GET_BIT(board->bitboards[p], f5)) eval -= 16;
-
-    if(GET_BIT(board->bitboards[P], d3)) eval += 10;
-    if(GET_BIT(board->bitboards[P], e3)) eval += 10;
-    if(GET_BIT(board->bitboards[P], c3)) eval += 6;
-    if(GET_BIT(board->bitboards[P], f3)) eval += 6;
-    if(GET_BIT(board->bitboards[p], d6)) eval -= 10;
-    if(GET_BIT(board->bitboards[p], e6)) eval -= 10;
-    if(GET_BIT(board->bitboards[p], c6)) eval -= 6;
-    if(GET_BIT(board->bitboards[p], f6)) eval -= 6;
-
-    return eval;
+    return score;
 }
 
 int evaluate_king_safety(const Board *board) {
@@ -233,9 +203,6 @@ int evaluation(const Board *board) {
     int mg_weight = game_phase;
     int eg_weight = 24 - game_phase;
     int eval = (mg_score * mg_weight + eg_score * eg_weight) / 24;
-    eval += evaluate_center_control(board);
-    eval += count_doubled_pawns(board);
-    eval += count_isolated_pawns(board);
-
+    eval += evaluate_pawns(board);
     return eval;
 }

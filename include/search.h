@@ -7,14 +7,15 @@
 
 typedef struct {
     clock_t start_time;
-    double time_limit;
+    double hard_limit;
+    double soft_limit;
     long nodes;
     int stopped;
     int use_time;
     int max_depth;
 } SearchInfo;
 
-int alpha_beta(Board *board, int depth, int alpha, int beta, int ply, SearchInfo *info);
+int alpha_beta(Board *board, int depth, int alpha, int beta, int ply, SearchInfo *info, int can_null);
 uint32_t search_position(Board *board, SearchInfo *info);
 int score_move(Board *board, uint32_t move, uint32_t tt_move, int ply);
 int evaluate_position(Board *board);
